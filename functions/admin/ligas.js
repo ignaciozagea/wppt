@@ -6,7 +6,7 @@ import { errorList, page, teamCell } from '../../lib/views.js';
 
 const DEFAULTS = {
   name: '', season: '', start_date: '', days_between: 7,
-  points_win: 3, points_loss: 0, team_ids: [], shuffle: true,
+  points_win: 3, points_loss_set: 1, points_loss: 0, team_ids: [], shuffle: true,
 };
 
 const SCRIPT = raw(`<script>
@@ -75,11 +75,15 @@ async function view(ctx, form = DEFAULTS, errors = []) {
           </div>
           <div class="row">
             <div class="field">
-              <label for="points_win">Puntos por victoria</label>
+              <label for="points_win">Pts victoria</label>
               <input type="number" id="points_win" name="points_win" value="${form.points_win}" min="0" max="10">
             </div>
             <div class="field">
-              <label for="points_loss">Puntos por derrota</label>
+              <label for="points_loss_set">Pts derrota con 1 set</label>
+              <input type="number" id="points_loss_set" name="points_loss_set" value="${form.points_loss_set}" min="0" max="10">
+            </div>
+            <div class="field">
+              <label for="points_loss">Pts derrota sin set</label>
               <input type="number" id="points_loss" name="points_loss" value="${form.points_loss}" min="0" max="10">
             </div>
           </div>
@@ -143,6 +147,7 @@ export async function onRequestPost(ctx) {
     start_date: f.str('start_date'),
     days_between: toInt(f.str('days_between'), 7),
     points_win: toInt(f.str('points_win'), 3),
+    points_loss_set: toInt(f.str('points_loss_set'), 1),
     points_loss: toInt(f.str('points_loss'), 0),
     team_ids: [...new Set(f.all('team_ids').map(toId).filter(Boolean))],
     shuffle: f.has('shuffle'),
@@ -153,7 +158,7 @@ export async function onRequestPost(ctx) {
   if (textLen(form.season) > 50) errors.push('La temporada no puede superar 50 caracteres.');
   if (form.start_date && !isValidDate(form.start_date)) errors.push('La fecha de inicio no es válida.');
   if (form.days_between < 1 || form.days_between > 60) errors.push('Los días entre jornadas deben estar entre 1 y 60.');
-  if ([form.points_win, form.points_loss].some((p) => p < 0 || p > 10)) errors.push('Los puntos por victoria/derrota deben estar entre 0 y 10.');
+  if ([form.points_win, form.points_loss_set, form.points_loss].some((p) => p < 0 || p > 10)) errors.push('Los puntos deben estar entre 0 y 10.');
 
   // Solo parejas que existen
   let ids = [];
@@ -166,8 +171,10 @@ export async function onRequestPost(ctx) {
 
   if (form.shuffle) ids = shuffle(ids);
   const res = await db.prepare(
-    'INSERT INTO leagues (name, season, start_date, days_between, points_win, points_loss) VALUES (?, ?, ?, ?, ?, ?)'
-  ).bind(form.name, form.season || null, form.start_date || null, form.days_between, form.points_win, form.points_loss).run();
+    `INSERT INTO leagues (name, season, start_date, days_between, points_win, points_loss_set, points_loss)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).bind(form.name, form.season || null, form.start_date || null, form.days_between,
+    form.points_win, form.points_loss_set, form.points_loss).run();
   const leagueId = res.meta.last_row_id;
 
   try {

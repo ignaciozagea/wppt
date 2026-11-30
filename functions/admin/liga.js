@@ -49,8 +49,10 @@ export async function onRequestGet(ctx) {
           <div class="field"><label>Temporada</label><input type="text" name="season" value="${league.season || ''}" maxlength="50"></div>
           <div class="row">
             <div class="field"><label>Pts victoria</label><input type="number" name="points_win" value="${league.points_win}" min="0" max="10"></div>
-            <div class="field"><label>Pts derrota</label><input type="number" name="points_loss" value="${league.points_loss}" min="0" max="10"></div>
+            <div class="field"><label>Pts derrota con 1 set</label><input type="number" name="points_loss_set" value="${league.points_loss_set}" min="0" max="10"></div>
+            <div class="field"><label>Pts derrota sin set</label><input type="number" name="points_loss" value="${league.points_loss}" min="0" max="10"></div>
           </div>
+          <p class="legend" style="margin:-6px 0 14px">Al cambiar los puntos, la clasificación se recalcula con todos los resultados.</p>
           <button class="btn btn-primary" type="submit">Guardar</button>
         </form>
       </div>
@@ -94,12 +96,13 @@ export async function onRequestPost(ctx) {
     const name = f.str('name');
     const season = f.str('season');
     const pw = toInt(f.str('points_win'), -1);
+    const pls = toInt(f.str('points_loss_set'), -1);
     const pl = toInt(f.str('points_loss'), -1);
-    if (!name || textLen(name) > 120 || textLen(season) > 50 || pw < 0 || pw > 10 || pl < 0 || pl > 10) {
+    if (!name || textLen(name) > 120 || textLen(season) > 50 || [pw, pls, pl].some((p) => p < 0 || p > 10)) {
       return redirect(ctx, back, ['error', 'Revisa los datos: nombre obligatorio y puntos entre 0 y 10.']);
     }
-    await db.prepare('UPDATE leagues SET name = ?, season = ?, points_win = ?, points_loss = ? WHERE id = ?')
-      .bind(name, season || null, pw, pl, id).run();
+    await db.prepare('UPDATE leagues SET name = ?, season = ?, points_win = ?, points_loss_set = ?, points_loss = ? WHERE id = ?')
+      .bind(name, season || null, pw, pls, pl, id).run();
     return redirect(ctx, back, ['ok', 'Datos de la liga actualizados.']);
   }
 

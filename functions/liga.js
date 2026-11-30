@@ -31,7 +31,7 @@ export async function onRequestGet(ctx) {
         <div class="card card-flush">
           ${renderStandings(standings)}
         </div>
-        <p class="legend center">Victoria: ${league.points_win} pts · Derrota: ${league.points_loss} pts</p>`
+        <p class="legend center">Victoria: ${league.points_win} pts · Derrota ganando un set: ${league.points_loss_set} pts · Derrota sin ganar set: ${league.points_loss} pts</p>`
       : renderCalendar(teams, matches)}
   `, {
     hero: hero({
