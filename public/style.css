@@ -30,10 +30,13 @@ main.wrap { padding-top: 26px; padding-bottom: 40px; min-height: 70vh; }
 .ball::before, .ball::after { content: ""; position: absolute; left: 3px; right: 3px; height: 10px; border: 2px solid #fff; border-radius: 50%; }
 .ball::before { top: -3px; border-top: 0; border-left-color: transparent; border-right-color: transparent; }
 .ball::after { bottom: -3px; border-bottom: 0; border-left-color: transparent; border-right-color: transparent; }
-.nav { display: flex; gap: 4px; flex-wrap: wrap; }
+.nav { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .nav a { color: #fff; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-weight: 500; }
 .nav a:hover { background: rgba(255,255,255,.12); }
 .nav .nav-muted { opacity: .75; }
+.nav form { margin: 0; }
+.nav .nav-link { background: none; border: 0; color: #fff; font: inherit; font-weight: 500; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
+.nav .nav-link:hover { background: rgba(255,255,255,.12); }
 
 .footer { color: var(--muted); font-size: .85rem; padding: 20px 18px 30px; text-align: center; }
 

@@ -1,0 +1,132 @@
+import { requireAdmin } from '../../lib/auth.js';
+import { html } from '../../lib/html.js';
+import { query, readForm, redirect, textLen, toId, toInt } from '../../lib/http.js';
+import {
+  computeStandings, getLeague, getLeagueTeams, getMatches, isValidDate, matchInserts, roundsPerLeg, shuffle,
+} from '../../lib/league.js';
+import { page, renderCalendar, renderStandings } from '../../lib/views.js';
+
+async function loadLeague(ctx) {
+  const id = toId(query(ctx, 'id'));
+  return id ? getLeague(ctx.env.DB, id) : null;
+}
+
+export async function onRequestGet(ctx) {
+  const denied = await requireAdmin(ctx);
+  if (denied) return denied;
+
+  const league = await loadLeague(ctx);
+  if (!league) return redirect(ctx, '/admin/ligas', ['error', 'Liga no encontrada.']);
+
+  const db = ctx.env.DB;
+  const id = league.id;
+  const teams = await getLeagueTeams(db, id);
+  const matches = await getMatches(db, id);
+  const played = matches.filter((m) => m.played).length;
+
+  return page(ctx, league.name, html`
+    <div class="page-head">
+      <div>
+        <h1>${league.name}</h1>
+        <p>${league.season ? `${league.season} · ` : ''}${teams.size} parejas · ${roundsPerLeg(teams.size) * 2} jornadas · ${played}/${matches.length} partidos jugados</p>
+      </div>
+      <div class="actions">
+        <a class="btn btn-ghost" href="/liga?id=${id}" target="_blank">Ver página pública</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Clasificación</h2>
+      ${renderStandings(computeStandings(league, teams, matches))}
+    </div>
+
+    <h2>Calendario</h2>
+    ${renderCalendar(teams, matches, { admin: true })}
+
+    <h2 style="margin-top:32px">Ajustes</h2>
+    <div class="grid grid-cards">
+      <div class="card">
+        <h3 style="margin-top:0">Datos de la liga</h3>
+        <form method="post" action="/admin/liga?id=${id}">
+          <input type="hidden" name="action" value="settings">
+          <div class="field"><label>Nombre</label><input type="text" name="name" value="${league.name}" required maxlength="120"></div>
+          <div class="field"><label>Temporada</label><input type="text" name="season" value="${league.season || ''}" maxlength="50"></div>
+          <div class="row">
+            <div class="field"><label>Pts victoria</label><input type="number" name="points_win" value="${league.points_win}" min="0" max="10"></div>
+            <div class="field"><label>Pts derrota</label><input type="number" name="points_loss" value="${league.points_loss}" min="0" max="10"></div>
+          </div>
+          <button class="btn btn-primary" type="submit">Guardar</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Regenerar calendario</h3>
+        <p class="muted">Vuelve a sortear los enfrentamientos y recalcula las fechas. <strong>Se borrarán todos los resultados.</strong></p>
+        <form method="post" action="/admin/liga?id=${id}" onsubmit="return confirm('Se borrarán todos los resultados de esta liga. ¿Continuar?')">
+          <input type="hidden" name="action" value="regenerate">
+          <div class="field"><label>Fecha 1ª jornada</label><input type="date" name="start_date" value="${league.start_date || ''}"></div>
+          <div class="field"><label>Días entre jornadas</label><input type="number" name="days_between" value="${league.days_between}" min="1" max="60"></div>
+          <button class="btn btn-danger" type="submit">Regenerar calendario</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Eliminar liga</h3>
+        <p class="muted">Borra la liga, su calendario y sus resultados. Las parejas no se borran.</p>
+        <form method="post" action="/admin/liga?id=${id}" onsubmit="return confirm('¿Eliminar definitivamente esta liga?')">
+          <input type="hidden" name="action" value="delete">
+          <button class="btn btn-danger" type="submit">Eliminar liga</button>
+        </form>
+      </div>
+    </div>`, { admin: true });
+}
+
+export async function onRequestPost(ctx) {
+  const denied = await requireAdmin(ctx);
+  if (denied) return denied;
+
+  const league = await loadLeague(ctx);
+  if (!league) return redirect(ctx, '/admin/ligas', ['error', 'Liga no encontrada.']);
+
+  const db = ctx.env.DB;
+  const id = league.id;
+  const back = `/admin/liga?id=${id}`;
+  const f = await readForm(ctx.request);
+  const action = f.str('action');
+
+  if (action === 'settings') {
+    const name = f.str('name');
+    const season = f.str('season');
+    const pw = toInt(f.str('points_win'), -1);
+    const pl = toInt(f.str('points_loss'), -1);
+    if (!name || textLen(name) > 120 || textLen(season) > 50 || pw < 0 || pw > 10 || pl < 0 || pl > 10) {
+      return redirect(ctx, back, ['error', 'Revisa los datos: nombre obligatorio y puntos entre 0 y 10.']);
+    }
+    await db.prepare('UPDATE leagues SET name = ?, season = ?, points_win = ?, points_loss = ? WHERE id = ?')
+      .bind(name, season || null, pw, pl, id).run();
+    return redirect(ctx, back, ['ok', 'Datos de la liga actualizados.']);
+  }
+
+  if (action === 'regenerate') {
+    const start = f.str('start_date');
+    const days = toInt(f.str('days_between'), 0);
+    if ((start && !isValidDate(start)) || days < 1 || days > 60) {
+      return redirect(ctx, back, ['error', 'Fecha o días entre jornadas no válidos.']);
+    }
+    const ids = shuffle([...(await getLeagueTeams(db, id)).keys()]);
+    // batch = una única transacción: o se aplica todo o nada
+    await db.batch([
+      db.prepare('DELETE FROM matches WHERE league_id = ?').bind(id),
+      db.prepare('UPDATE leagues SET start_date = ?, days_between = ? WHERE id = ?').bind(start || null, days, id),
+      ...matchInserts(db, id, ids, start || null, days),
+    ]);
+    return redirect(ctx, back, ['ok', 'Calendario regenerado.']);
+  }
+
+  if (action === 'delete') {
+    await db.prepare('DELETE FROM leagues WHERE id = ?').bind(id).run();
+    return redirect(ctx, '/admin/ligas', ['ok', `Liga «${league.name}» eliminada.`]);
+  }
+
+  return redirect(ctx, back);
+}
