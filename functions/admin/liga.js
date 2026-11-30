@@ -4,7 +4,7 @@ import { query, readForm, redirect, textLen, toId, toInt } from '../../lib/http.
 import {
   computeStandings, getLeague, getLeagueTeams, getMatches, isValidDate, matchInserts, roundsPerLeg, shuffle,
 } from '../../lib/league.js';
-import { page, renderCalendar, renderStandings } from '../../lib/views.js';
+import { page, pageHead, renderCalendar, renderPodium, renderStandings } from '../../lib/views.js';
 
 async function loadLeague(ctx) {
   const id = toId(query(ctx, 'id'));
@@ -23,27 +23,23 @@ export async function onRequestGet(ctx) {
   const teams = await getLeagueTeams(db, id);
   const matches = await getMatches(db, id);
   const played = matches.filter((m) => m.played).length;
+  const standings = computeStandings(league, teams, matches);
 
   return page(ctx, league.name, html`
-    <div class="page-head">
-      <div>
-        <h1>${league.name}</h1>
-        <p>${league.season ? `${league.season} · ` : ''}${teams.size} parejas · ${roundsPerLeg(teams.size) * 2} jornadas · ${played}/${matches.length} partidos jugados</p>
-      </div>
-      <div class="actions">
-        <a class="btn btn-ghost" href="/liga?id=${id}" target="_blank">Ver página pública</a>
-      </div>
+    ${pageHead(league.name,
+      `${league.season ? `${league.season} · ` : ''}${teams.size} parejas · ${roundsPerLeg(teams.size) * 2} jornadas · ${played}/${matches.length} partidos jugados`,
+      html`<a class="btn btn-ghost" href="/liga?id=${id}" target="_blank">Ver página pública ↗</a>`)}
+
+    <div class="section-head"><h2>Clasificación</h2></div>
+    ${renderPodium(standings)}
+    <div class="card card-flush">
+      ${renderStandings(standings)}
     </div>
 
-    <div class="card">
-      <h2>Clasificación</h2>
-      ${renderStandings(computeStandings(league, teams, matches))}
-    </div>
-
-    <h2>Calendario</h2>
+    <div class="section-head"><h2>Calendario</h2><span class="muted">Pulsa «Poner resultado» en cada partido</span></div>
     ${renderCalendar(teams, matches, { admin: true })}
 
-    <h2 style="margin-top:32px">Ajustes</h2>
+    <div class="section-head"><h2>Ajustes</h2></div>
     <div class="grid grid-cards">
       <div class="card">
         <h3 style="margin-top:0">Datos de la liga</h3>
